@@ -4,20 +4,13 @@ from datetime import date, timedelta
 
 import streamlit as st
 
-from core import attachments, repository, settings
+from core import attachments, repository
 from core.auth import require_role
-from core.domain import (
-    ATTACHMENT_MAX_FILES,
-    ATTACHMENT_MAX_MB,
-    ATTACHMENT_TYPES,
-    DISPLAY_DATE_FORMAT,
-    MIN_LEAD_DAYS,
-    Role,
-)
+from core.domain import DISPLAY_DATE_FORMAT, MIN_LEAD_DAYS, Role
 from core.event_requests import RequestDraft, earliest_standard_date, submit_request
 from core.provinces import PROVINCES, province_label, province_names_summary
 from core.validation import MIN_PLAN_LENGTH, validate_request
-from ui.components import page_header
+from ui.components import attachment_inputs, page_header
 
 user = require_role(Role.BRANCH_PRESIDENT, Role.ADMIN)
 
@@ -106,21 +99,8 @@ with form_column, st.container(border=True, key="panel-form"):
         )
 
         st.markdown("##### Ekler")
-        uploads_enabled = settings.attachments_enabled()
-        files = st.file_uploader(
-            "Dosya ekle (isteğe bağlı)",
-            type=ATTACHMENT_TYPES,
-            accept_multiple_files=True,
-            max_upload_size=ATTACHMENT_MAX_MB,
-            disabled=not uploads_enabled,
-            help=f"Program, afiş, bütçe vb. En fazla {ATTACHMENT_MAX_FILES} dosya, dosya başına {ATTACHMENT_MAX_MB} MB.",
-        )
-        if not uploads_enabled:
-            st.caption("Dosya yükleme şu an kapalı; lütfen aşağıya nedenini kısaca yazın.")
-        no_attachment_reason = st.text_input(
-            "Dosya eklemiyorsanız nedeni",
-            max_chars=300,
-            placeholder="Örn. Program henüz kesinleşmedi",
+        files, no_attachment_reason = attachment_inputs(
+            "Program, afiş, bütçe vb.", reason_placeholder="Örn. Program henüz kesinleşmedi"
         )
 
         submitted = st.form_submit_button("Onaya gönder", type="primary", icon=":material/send:")
@@ -136,7 +116,7 @@ with form_column, st.container(border=True, key="panel-form"):
             plan=plan,
             urgent=urgent,
             urgency_reason=urgency_reason,
-            files=files or [],
+            files=files,
             no_attachment_reason=no_attachment_reason,
         )
         if errors := validate_request(draft):

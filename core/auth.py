@@ -46,6 +46,11 @@ class SessionUser:
         return self.role in (Role.BOARD_MEMBER, Role.ADMIN)
 
     @property
+    def can_log_work(self) -> bool:
+        """Record board work for approval and see the board work log."""
+        return self.role in (Role.BOARD_MEMBER, Role.ADMIN)
+
+    @property
     def province_scope(self) -> str | None:
         """Province filter for listings; None means all provinces."""
         return None if self.can_view_all else self.province

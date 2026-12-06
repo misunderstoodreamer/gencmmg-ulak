@@ -11,7 +11,14 @@ from google.oauth2.service_account import Credentials
 from gspread.utils import rowcol_to_a1
 
 from core import settings
-from core.domain import REQUEST_COLUMNS, REQUESTS_SHEET, USER_COLUMNS, USERS_SHEET
+from core.domain import (
+    REQUEST_COLUMNS,
+    REQUESTS_SHEET,
+    USER_COLUMNS,
+    USERS_SHEET,
+    RecordKind,
+    parse_kind,
+)
 from core.provinces import normalize_code
 
 log = logging.getLogger(__name__)
@@ -54,6 +61,9 @@ def _worksheet(name: str, columns: tuple[str, ...]) -> gspread.Worksheet:
         ws.append_row(list(columns))
     elif missing:
         full = header + missing
+        if len(full) > ws.col_count:
+            # The Sheets API rejects a header range that is wider than the grid.
+            ws.add_cols(len(full) - ws.col_count)
         ws.update(range_name=f"A1:{rowcol_to_a1(1, len(full))}", values=[full])
     return ws
 
@@ -127,7 +137,8 @@ def _request_records() -> list[dict]:
     return _call("read requests", lambda: _requests_ws().get_all_records())
 
 
-def list_requests(province: str | None = None) -> pd.DataFrame:
+def list_requests(province: str | None = None, kind: RecordKind | None = None) -> pd.DataFrame:
+    """Records of the requests sheet; `province` and `kind` narrow the result, None means all."""
     df = pd.DataFrame(_request_records())
     if df.empty:
         return pd.DataFrame(columns=REQUEST_COLUMNS)
@@ -137,8 +148,11 @@ def list_requests(province: str | None = None) -> pd.DataFrame:
     # Sheets auto-types numeric-looking cells; keep every column as text.
     df = df.astype(str)
     df["il_kodu"] = df["il_kodu"].map(normalize_code)
+    df["kayit_turu"] = df["kayit_turu"].map(parse_kind).astype(str)
     if province is not None:
         df = df[df["il_kodu"] == normalize_code(province)]
+    if kind is not None:
+        df = df[df["kayit_turu"] == kind.value]
     return df
 
 

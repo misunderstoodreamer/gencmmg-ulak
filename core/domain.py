@@ -45,6 +45,31 @@ def role_label(value: str | None) -> str:
     return role.label if role else (value or "-")
 
 
+class RecordKind(StrEnum):
+    """What a row of the requests sheet records; both kinds go through admin approval."""
+
+    BRANCH_REQUEST = "Sube_Talebi"
+    BOARD_WORK = "YK_Calismasi"
+
+    @property
+    def label(self) -> str:
+        return _KIND_LABELS[self]
+
+
+_KIND_LABELS = {
+    RecordKind.BRANCH_REQUEST: "Şube talebi",
+    RecordKind.BOARD_WORK: "YK çalışması",
+}
+
+
+def parse_kind(value: object) -> RecordKind:
+    """Rows written before the kind column existed are branch requests."""
+    try:
+        return RecordKind(str(value or "").strip())
+    except ValueError:
+        return RecordKind.BRANCH_REQUEST
+
+
 class RequestStatus(StrEnum):
     PENDING = "Bekliyor"
     APPROVED = "Onaylandı"
@@ -91,6 +116,8 @@ REQUEST_COLUMNS = [
     "onaylayan_email",
     "ek_dosyalar",
     "ek_dosya_yok_gerekce",
+    "kayit_turu",
+    "calisma_gerekce",
 ]
 
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"

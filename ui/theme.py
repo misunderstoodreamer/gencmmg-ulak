@@ -59,9 +59,10 @@ _CSS = """
 }
 
 /* Login */
-.brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+.brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 1.5rem; text-align: center; }
+.brand img { height: 7.5rem; width: auto; margin-bottom: .9rem; }
 .brand-name { margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
-.brand-tagline { margin: 0; font-size: .8rem; color: #64748b; }
+.brand-tagline { margin: .2rem 0 0; font-size: .8rem; color: #64748b; }
 .login-title { margin: 0 0 .35rem; font-size: 1.4rem; font-weight: 700; color: #0f172a; }
 .login-lead { margin: 0 0 1.25rem; font-size: .92rem; color: #64748b; }
 .login-foot { margin-top: 1.25rem; font-size: .8rem; color: #94a3b8; text-align: center; }

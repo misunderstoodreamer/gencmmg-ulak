@@ -40,6 +40,8 @@ def _pages_for(user: SessionUser) -> dict[str, list[st.Page]]:
     headquarters = []
     if user.can_review:
         headquarters.append(st.Page("views/approval_queue.py", title="Onay havuzu", icon=":material/fact_check:"))
+    if user.can_log_work:
+        headquarters.append(st.Page("views/board_work.py", title="YK çalışmaları", icon=":material/work_history:"))
     if user.can_view_all:
         headquarters.append(st.Page("views/reports.py", title="Raporlar", icon=":material/monitoring:"))
     if headquarters:

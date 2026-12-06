@@ -9,16 +9,21 @@ import pandas as pd
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
-from core import attachments, repository
+from core import attachments, repository, settings
 from core.auth import SessionUser
 from core.domain import (
+    ATTACHMENT_MAX_FILES,
+    ATTACHMENT_MAX_MB,
+    ATTACHMENT_TYPES,
     CONTACT_OUTCOME_LABELS,
     DATE_FORMAT,
     DISPLAY_DATE_FORMAT,
     DISPLAY_TIMESTAMP_FORMAT,
     SLA_HOURS,
     ContactOutcome,
+    RecordKind,
     RequestStatus,
+    parse_kind,
     role_label,
 )
 from core.event_requests import hours_waiting, is_urgent, parse_timestamp
@@ -59,12 +64,17 @@ def format_timestamp(value: object) -> str:
     return parsed.strftime(DISPLAY_TIMESTAMP_FORMAT) if parsed else str(value or "-")
 
 
-def load_requests(province: str | None = None) -> pd.DataFrame:
-    """Fetch requests, surfacing backend failures instead of showing an empty list."""
+def load_requests(
+    province: str | None = None, kind: RecordKind | None = RecordKind.BRANCH_REQUEST
+) -> pd.DataFrame:
+    """Fetch records, surfacing backend failures instead of showing an empty list.
+
+    Board work is only returned to pages that ask for it: pass its kind, or None for every kind.
+    """
     try:
-        return repository.list_requests(province)
+        return repository.list_requests(province, kind)
     except repository.RepositoryError as exc:
-        st.error(f"Talepler yüklenemedi. {exc}", icon=":material/error:")
+        st.error(f"Kayıtlar yüklenemedi. {exc}", icon=":material/error:")
         return pd.DataFrame()
 
 
@@ -101,8 +111,35 @@ def _attachments_field(row) -> str:
     return _field("Ekler", f"Dosya eklenmedi — {reason}" if reason else "")
 
 
-def _badges(row, status: str) -> None:
+def field_box(label: str, value: object) -> None:
+    """Show one labelled value of a record outside its card, e.g. in a dialog."""
+    st.html(f'<div class="decision-box">{_field(label, value)}</div>')
+
+
+def attachment_inputs(examples: str, reason_placeholder: str) -> tuple[list, str]:
+    """File uploader plus the reason asked for when nothing is attached; for use inside a form.
+
+    Returns (files, no_attachment_reason).
+    """
+    uploads_enabled = settings.attachments_enabled()
+    files = st.file_uploader(
+        "Dosya ekle (isteğe bağlı)",
+        type=ATTACHMENT_TYPES,
+        accept_multiple_files=True,
+        max_upload_size=ATTACHMENT_MAX_MB,
+        disabled=not uploads_enabled,
+        help=f"{examples} En fazla {ATTACHMENT_MAX_FILES} dosya, dosya başına {ATTACHMENT_MAX_MB} MB.",
+    )
+    if not uploads_enabled:
+        st.caption("Dosya yükleme şu an kapalı; lütfen aşağıya nedenini kısaca yazın.")
+    reason = st.text_input("Dosya eklemiyorsanız nedeni", max_chars=300, placeholder=reason_placeholder)
+    return files or [], reason
+
+
+def _badges(row, status: str, *, kind: RecordKind | None) -> None:
     with st.container(horizontal=True, horizontal_alignment="right", gap="small"):
+        if kind == RecordKind.BOARD_WORK:
+            st.badge(kind.label, color="violet", icon=":material/work_history:")
         if is_urgent(row):
             st.badge("Acil", color="red", icon=":material/priority_high:")
         if status == RequestStatus.PENDING:
@@ -113,18 +150,18 @@ def _badges(row, status: str) -> None:
         st.badge(status or "Bilinmiyor", color=color, icon=icon)
 
 
-def _decision_summary(row) -> str:
-    contact = str(row.get("iletisim_yapildi", "")).strip()
-    try:
-        contact = CONTACT_OUTCOME_LABELS[ContactOutcome(contact)]
-    except ValueError:
-        pass
+def _decision_summary(row, *, with_contact: bool) -> str:
     fields = [
-        _field("Görüşme", contact),
-        _field("Görüşen", row.get("iletisim_yapan_kisi")),
         _field("Karar veren", row.get("onaylayan_email")),
         _field("Karar zamanı", format_timestamp(row.get("merkez_aksiyon_zamani"))),
     ]
+    if with_contact:
+        contact = str(row.get("iletisim_yapildi", "")).strip()
+        try:
+            contact = CONTACT_OUTCOME_LABELS[ContactOutcome(contact)]
+        except ValueError:
+            pass
+        fields = [_field("Görüşme", contact), _field("Görüşen", row.get("iletisim_yapan_kisi")), *fields]
     note = _field("Karar notu", row.get("onay_notu"))
     return (
         f'<div class="decision-box"><div class="field-grid">{"".join(fields)}</div>'
@@ -132,10 +169,14 @@ def _decision_summary(row) -> str:
     )
 
 
-def request_card(row, *, show_province: bool) -> DeltaGenerator:
-    """Render a request summary. Returns the card container so callers can append actions."""
+def request_card(row, *, show_province: bool, show_kind: bool = False) -> DeltaGenerator:
+    """Render a request or board work summary. Returns the card container so callers can append actions.
+
+    `show_kind` marks board work with a badge, for lists that mix both kinds.
+    """
     request_id = str(row.get("etkinlik_id", ""))
     status = str(row.get("durum", ""))
+    kind = parse_kind(row.get("kayit_turu"))
     card = st.container(border=True, key=f"card-{request_id}")
 
     with card:
@@ -149,25 +190,38 @@ def request_card(row, *, show_province: bool) -> DeltaGenerator:
             f'<p class="card-meta">{" · ".join(meta)}</p>'
         )
         with badges:
-            _badges(row, status)
+            _badges(row, status, kind=kind if show_kind else None)
 
         owner = " · ".join(
             v for v in (str(row.get("sorumlu_ad_soyad", "")).strip(), str(row.get("sorumlu_unvan", "")).strip()) if v
         )
-        fields = [
-            _field("Etkinlik tarihi", format_date(row.get("etkinlik_tarihi"))),
-            _field("Yer", row.get("etkinlik_yeri")),
-            _field("Referans sorumlu", owner),
-            _field("Talebi açan", row.get("temsilci_email")),
-        ]
+        if kind == RecordKind.BOARD_WORK:
+            fields = [
+                _field("Çalışma tarihi", format_date(row.get("etkinlik_tarihi"))),
+                _field("Yer", row.get("etkinlik_yeri")),
+                _field("Çalışmayı yapan", owner),
+                _field("Kaydı giren", row.get("temsilci_email")),
+            ]
+            sections = [
+                _field("Yapılan çalışma", row.get("etkinlik_nasil")),
+                _field("Gerekçe", row.get("calisma_gerekce")),
+            ]
+        else:
+            fields = [
+                _field("Etkinlik tarihi", format_date(row.get("etkinlik_tarihi"))),
+                _field("Yer", row.get("etkinlik_yeri")),
+                _field("Referans sorumlu", owner),
+                _field("Talebi açan", row.get("temsilci_email")),
+            ]
+            sections = [_field("Etkinlik planı", row.get("etkinlik_nasil"))]
+            if is_urgent(row):
+                sections.append(_field("Acil gerekçesi", row.get("acil_gerekce")))
+        sections.append(_attachments_field(row))
 
         body = f'<div class="field-grid">{"".join(fields)}</div>'
-        body += f'<div style="margin-top:.9rem">{_field("Etkinlik planı", row.get("etkinlik_nasil"))}</div>'
-        if is_urgent(row):
-            body += f'<div style="margin-top:.9rem">{_field("Acil gerekçesi", row.get("acil_gerekce"))}</div>'
-        body += f'<div style="margin-top:.9rem">{_attachments_field(row)}</div>'
+        body += "".join(f'<div style="margin-top:.9rem">{section}</div>' for section in sections)
         if status and status != RequestStatus.PENDING:
-            body += _decision_summary(row)
+            body += _decision_summary(row, with_contact=kind == RecordKind.BRANCH_REQUEST)
         st.html(body)
 
     return card

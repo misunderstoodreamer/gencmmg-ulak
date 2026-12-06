@@ -98,7 +98,7 @@ with system_tab:
             st.badge("Yapılandırıldı", color="green", icon=":material/check_circle:")
         else:
             st.badge("Yapılandırılmadı", color="orange", icon=":material/warning:")
-        st.caption("Talep ekleri Apps Script aracılığıyla Drive'a yüklenir. Kurulum: README.")
+        st.caption("Talep ve çalışma ekleri Apps Script aracılığıyla Drive'a yüklenir. Kurulum: README.")
         if st.button("Drive'ı test et", icon=":material/cloud_done:"):
             with st.spinner("Drive'a bağlanılıyor..."):
                 ok, message = attachments.check_connection()
@@ -110,10 +110,14 @@ with system_tab:
         st.dataframe(
             pd.DataFrame(
                 {
-                    "Sayfa": ["Yeni talep", "Talepler", "Onay havuzu", "Raporlar", "Yönetim paneli"],
-                    Role.BRANCH_PRESIDENT.label: ["Kendi ili", "Kendi ili", "—", "—", "—"],
-                    Role.BOARD_MEMBER.label: ["—", "Tüm iller (salt okunur)", "—", "Evet", "—"],
-                    Role.ADMIN.label: ["Tüm iller", "Tüm iller", "Evet", "Evet", "Evet"],
+                    "Sayfa": ["Yeni talep", "Talepler", "YK çalışmaları", "Onay havuzu", "Raporlar", "Yönetim paneli"],
+                    Role.BRANCH_PRESIDENT.label: ["Kendi ili", "Kendi ili", "—", "—", "—", "—"],
+                    Role.BOARD_MEMBER.label: [
+                        "—", "Tüm iller (salt okunur)", "Kayıt girer, tümünü görür", "—", "Evet", "—",
+                    ],
+                    Role.ADMIN.label: [
+                        "Tüm iller", "Tüm iller", "Kayıt girer, tümünü görür", "Evet (kendi çalışması hariç)", "Evet", "Evet",
+                    ],
                 }
             ),
             hide_index=True,

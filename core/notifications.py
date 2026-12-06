@@ -9,8 +9,8 @@ from email.mime.text import MIMEText
 from html import escape
 
 from core import attachments, settings
-from core.domain import RequestStatus
-from core.provinces import province_label
+from core.domain import RecordKind, RequestStatus, parse_kind
+from core.provinces import province_label, province_name
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +113,14 @@ def send_login_code(to: str, code: str, expiry_minutes: int) -> None:
     send(to, "Genç MMG giriş kodu", html_body)
 
 
+def _attachments_row(record: dict) -> tuple[str, str]:
+    files = attachments.parse(record.get("ek_dosyalar"))
+    return (
+        "Ekler",
+        ", ".join(f.name for f in files) if files else f'Eklenmedi — {record.get("ek_dosya_yok_gerekce", "")}',
+    )
+
+
 def send_new_request_notice(record: dict) -> None:
     mail = settings.mail_settings()
     if mail is None:
@@ -131,10 +139,7 @@ def send_new_request_notice(record: dict) -> None:
     ]
     if urgent:
         rows.append(("Acil gerekçesi", record["acil_gerekce"]))
-    files = attachments.parse(record.get("ek_dosyalar"))
-    rows.append(
-        ("Ekler", ", ".join(f.name for f in files) if files else f'Eklenmedi — {record.get("ek_dosya_yok_gerekce", "")}')
-    )
+    rows.append(_attachments_row(record))
     prefix = "[Acil] " if urgent else ""
     send(
         mail.headquarters_email,
@@ -143,23 +148,64 @@ def send_new_request_notice(record: dict) -> None:
     )
 
 
+def send_new_work_notice(record: dict) -> None:
+    mail = settings.mail_settings()
+    if mail is None:
+        return
+    rows = [
+        ("Kayıt no", record["etkinlik_id"]),
+        ("Kapsam", province_name(record["il_kodu"])),
+        ("Çalışma", record["etkinlik_adi"]),
+        ("Tarih", record["etkinlik_tarihi"]),
+        ("Çalışmayı yapan", f'{record["sorumlu_ad_soyad"]} — {record["sorumlu_unvan"]}'),
+        ("Kaydı giren", record["temsilci_email"]),
+        ("Yer", record["etkinlik_yeri"]),
+        ("Yapılan çalışma", record["etkinlik_nasil"]),
+        ("Gerekçe", record["calisma_gerekce"]),
+        _attachments_row(record),
+    ]
+    send(
+        mail.headquarters_email,
+        f"Yeni YK çalışması: {record['etkinlik_adi']}",
+        _layout("Yeni YK çalışması", rows, intro="Bir YK çalışması kayda geçirildi ve onayınızı bekliyor."),
+    )
+
+
+# (record number label, subject label, e-mail subject prefix, intro) per record kind
+_DECISION_WORDING = {
+    RecordKind.BRANCH_REQUEST: (
+        "Talep no",
+        "Etkinlik",
+        "Talebiniz",
+        "Etkinlik talebiniz Genel Merkez tarafından değerlendirildi.",
+    ),
+    RecordKind.BOARD_WORK: (
+        "Kayıt no",
+        "Çalışma",
+        "Çalışmanız",
+        "Kayda geçirdiğiniz YK çalışması Genel Merkez tarafından değerlendirildi.",
+    ),
+}
+
+
 def send_decision_notice(record: dict) -> None:
     status = record["durum"]
     approved = status == RequestStatus.APPROVED
+    number_label, subject_label, prefix, intro = _DECISION_WORDING[parse_kind(record.get("kayit_turu"))]
     rows = [
-        ("Talep no", record["etkinlik_id"]),
-        ("Etkinlik", record["etkinlik_adi"]),
+        (number_label, record["etkinlik_id"]),
+        (subject_label, record["etkinlik_adi"]),
         ("Karar", status),
         ("Yanıt süresi", f'{record["sla_farki_saat"]} saat'),
         ("Merkez notu", record.get("onay_notu", "")),
     ]
     send(
         record["temsilci_email"],
-        f"Talebiniz {status.lower()}: {record['etkinlik_adi']}",
+        f"{prefix} {status.lower()}: {record['etkinlik_adi']}",
         _layout(
-            f"Talebiniz {status.lower()}",
+            f"{prefix} {status.lower()}",
             rows,
-            intro="Etkinlik talebiniz Genel Merkez tarafından değerlendirildi.",
+            intro=intro,
             accent="#16a34a" if approved else "#dc2626",
         ),
     )

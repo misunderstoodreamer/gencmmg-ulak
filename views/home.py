@@ -3,7 +3,7 @@
 import streamlit as st
 
 from core.auth import current_user
-from core.domain import RequestStatus, role_label
+from core.domain import RecordKind, RequestStatus, role_label
 from core.provinces import province_name
 from ui.components import format_date, load_requests, overdue_count, page_header, stat_row, status_counts
 
@@ -20,14 +20,16 @@ df = load_requests(scope)
 counts = status_counts(df)
 
 if user.can_view_all:
-    stat_row(
-        [
-            ("Bekleyen", counts[RequestStatus.PENDING]),
-            ("48 saati aşan", overdue_count(df)),
-            ("Onaylanan", counts[RequestStatus.APPROVED]),
-            ("Toplam talep", len(df)),
-        ]
-    )
+    stats = [
+        ("Bekleyen talep", counts[RequestStatus.PENDING]),
+        ("48 saati aşan", overdue_count(df)),
+        ("Onaylanan", counts[RequestStatus.APPROVED]),
+        ("Toplam talep", len(df)),
+    ]
+    if user.can_log_work:
+        works = load_requests(kind=RecordKind.BOARD_WORK)
+        stats.append(("Bekleyen YK çalışması", status_counts(works)[RequestStatus.PENDING]))
+    stat_row(stats)
 else:
     stat_row(
         [
@@ -56,7 +58,11 @@ else:
     )
 if user.can_review:
     actions.append(
-        ("views/approval_queue.py", "Onay havuzu", "Bekleyen talepleri değerlendirin ve karar verin.", ":material/fact_check:")
+        ("views/approval_queue.py", "Onay havuzu", "Bekleyen talepleri ve YK çalışmalarını değerlendirip karar verin.", ":material/fact_check:")
+    )
+if user.can_log_work:
+    actions.append(
+        ("views/board_work.py", "YK çalışmaları", "Yaptığınız çalışmaları kayda geçirin, onay durumunu izleyin.", ":material/work_history:")
     )
 if user.can_view_all:
     actions.append(
@@ -67,10 +73,13 @@ if user.is_admin:
         ("views/admin_panel.py", "Yönetim paneli", "Kullanıcılar ve sistem bağlantıları.", ":material/admin_panel_settings:")
     )
 
-for column, (page, title, text, icon) in zip(st.columns(len(actions)), actions):
-    with column, st.container(border=True, key=f"card-action-{page.split('/')[-1][:-3]}", height="stretch"):
-        st.page_link(page, label=title, icon=icon)
-        st.caption(text)
+# One row while the cards stay readable; admins have more links and get rows of three.
+per_row = len(actions) if len(actions) <= 4 else 3
+for start in range(0, len(actions), per_row):
+    for column, (page, title, text, icon) in zip(st.columns(per_row), actions[start : start + per_row]):
+        with column, st.container(border=True, key=f"card-action-{page.split('/')[-1][:-3]}", height="stretch"):
+            st.page_link(page, label=title, icon=icon)
+            st.caption(text)
 
 st.space("medium")
 st.subheader("Son talepler")

@@ -9,21 +9,18 @@ import streamlit as st
 from core import settings
 from core.auth import cancel_login, mask_email, pending_login, request_login_code, verify_login_code
 
-_MARK_PNG = (Path(__file__).parents[1] / "assets" / "mark.png").read_bytes()
-BRAND_MARK = (
-    f'<img src="data:image/png;base64,{base64.b64encode(_MARK_PNG).decode()}" '
-    'width="40" height="40" alt="">'
-)
+_LOGO_PNG = (Path(__file__).parents[1] / "assets" / "logo-full.png").read_bytes()
+BRAND_LOGO = f'<img src="data:image/png;base64,{base64.b64encode(_LOGO_PNG).decode()}" alt="Genç MMG">'
 
-st.html('<div style="height: 6vh"></div>')
+st.html('<div style="height: 4vh"></div>')
 _, center, _ = st.columns([1, 1.15, 1])
 
 with center:
     st.html(
-        f'<div class="brand">{BRAND_MARK}<div>'
-        '<p class="brand-name">Genç MMG</p>'
+        f'<div class="brand">{BRAND_LOGO}'
+        '<p class="brand-name">Etkinlik Onay Platformu</p>'
         '<p class="brand-tagline">Mimar ve Mühendisler Grubu · Gençlik Komisyonu</p>'
-        "</div></div>"
+        "</div>"
     )
 
     with st.container(border=True, key="panel-login"):

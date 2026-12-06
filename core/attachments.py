@@ -61,6 +61,14 @@ def _call(action: str, **payload) -> dict:
         # Apps Script answers with a redirect to the result; urllib follows it as GET.
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        log.error("Upload service %s answered HTTP %s", action, exc.code)
+        if exc.code == 404:
+            # The web app deployment behind upload_url was archived or deleted.
+            raise AttachmentError(
+                "Dosya servisi adresi (upload_url) geçersiz: Apps Script dağıtımı bulunamadı."
+            ) from exc
+        raise AttachmentError(f"Dosya servisine ulaşılamadı: {exc}") from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         log.exception("Upload service %s failed", action)
         raise AttachmentError(f"Dosya servisine ulaşılamadı: {exc}") from exc
